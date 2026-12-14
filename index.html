@@ -2,6 +2,79 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <meta name="app-version" content="20261214234149" />
+    <script>
+      /* 自动更新：iOS 主屏幕网页会缓存旧版。每次打开/回到前台时带时间戳
+         重新请求本页，比对版本号；发现新版自动带版本参数刷新一次。
+         若当前地址已带该版本号说明已刷新过，不再重复，防循环。
+         每次构建部署时把下面两处版本号改成当前时间戳。 */
+      (function () {
+        var APP_VERSION = "20261214234149";
+        if (!/^https?:$/.test(location.protocol)) return;
+        var checking = false;
+        var lastCheck = 0;
+        function attemptedVersion() {
+          var m = /[?&]v=([0-9A-Za-z._-]+)/.exec(location.search);
+          return m ? m[1] : "";
+        }
+        function parseVersion(text) {
+          var m = /name="app-version"\s+content="([^"]+)"/.exec(text);
+          return m ? m[1] : "";
+        }
+        function handleRemoteVersion(remote) {
+          if (!remote || remote === APP_VERSION) return;
+          if (attemptedVersion() === remote) return;
+          location.replace("?v=" + encodeURIComponent(remote));
+        }
+        function checkForUpdate() {
+          var now = Date.now();
+          if (checking || document.visibilityState !== "visible") return;
+          if (now - lastCheck < 15000) return;
+          checking = true;
+          lastCheck = now;
+          fetch("?_upd=" + now, {
+            cache: "no-store",
+            credentials: "same-origin",
+          })
+            .then(function (res) {
+              if (!res.ok) return "";
+              if (!res.body || !res.body.getReader) {
+                return res.text().then(parseVersion);
+              }
+              /* 版本号在 head 最前，读到即中断，不下载整个游戏 */
+              var reader = res.body.getReader();
+              var decoder = new TextDecoder();
+              var buf = "";
+              function pump() {
+                return reader.read().then(function (r) {
+                  if (r.done) return parseVersion(buf);
+                  buf += decoder.decode(r.value, { stream: true });
+                  var v = parseVersion(buf);
+                  if (v || buf.length > 65536) {
+                    try { reader.cancel(); } catch (e) {}
+                    return v;
+                  }
+                  return pump();
+                });
+              }
+              return pump();
+            })
+            .then(handleRemoteVersion)
+            .catch(function () {})
+            .then(function () { checking = false; });
+        }
+        setTimeout(checkForUpdate, 600);
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") checkForUpdate();
+        });
+        window.addEventListener("pageshow", function (e) {
+          if (e.persisted) checkForUpdate();
+        });
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#445495" />
     <meta name="mobile-web-app-capable" content="yes" />
